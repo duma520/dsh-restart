@@ -1,0 +1,8 @@
+node_modules/
+*.log
+.probe-work/
+version/
+restart-report.txt
+pending-resume.json
+last-resume.json
+restart-notice*.json

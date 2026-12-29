@@ -1,0 +1,79 @@
+dsh-restart v0.4.4 —— 一键重启 DSH 并核对新代码是否加载
+============================================================
+
+这是什么
+--------
+DeepSeek Harness（DSH）桌面插件：在设置页给出「重启 DSH」按钮，并向 AI 暴露
+restart_dsh 工具。它会用脱离 DSH 进程树的 PowerShell worker 停掉并重拉应用，
+重启后把「新进程启动时间 vs 构建产物修改时间」写成证据，回答一个关键问题：
+新代码到底加载了没有。支持重启前/后公告（配合 dsh-turn-notify）与无人值守
+重启后的自动接续。
+
+适用环境
+--------
+- Windows（脚本是 PowerShell 5.1+，仅支持 Windows）
+- DeepSeek Harness 桌面版，profile 目录默认 %USERPROFILE%\.dsh\profiles\desktop
+- 通知功能（可选）：需已安装 @duma520/dsh-turn-notify 并打开它的「DSH 重启前后」开关
+- 许可：AGPL-3.0（全文见 LICENSE，与 README「许可」节一致）
+
+三步安装
+--------
+第 1 步：把发布 zip 解压到一个固定目录，下文用 <插件目录> 表示。
+  例：%USERPROFILE%\dsh-plugins\dsh-restart
+  zip 解压后得到 dsh-restart-v0.4.4/ 目录，把它当作 <插件目录>。
+  （也可以 git clone https://github.com/duma520/dsh-restart 后用仓库目录。）
+
+第 2 步：把插件登记进 profile —— 三处缺一不可（漏一处就是静默不加载）：
+  1) %USERPROFILE%\.dsh\profiles\desktop\package.json 的 dependencies 加：
+       "@duma520/dsh-restart": "link:<插件目录>"
+     同一个文件里的 dsh.profile.bundles 数组加：
+       "@duma520/dsh-restart"
+  2) %USERPROFILE%\.dsh\profiles\desktop\node_modules\@duma520\dsh-restart
+     必须是指向 <插件目录> 的符号链接：
+       New-Item -ItemType SymbolicLink `
+         -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\@duma520\dsh-restart" `
+         -Target "<插件目录>" -Force
+  3) %USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml 顶层加：
+       - insert:
+           - id: restart
+             name: "@duma520/dsh-restart"
+             config:
+               enabled: true
+  （package.json 的 dsh.profile.bundles 与 cordis.patch.yml 两处都要；只改 patch 不够。）
+
+第 3 步：从外部重开一次 DSH（第一次安装只能靠外部重启加载），然后验证：
+  curl http://127.0.0.1:<DSH端口>/@duma520/dsh-restart/api/info
+  - 返回 401 → 插件已加载（正常，需要鉴权）
+  - 返回 404 → 没加载，回第 2 步逐项核对三处改动
+
+快速上手
+--------
+- 界面入口：设置 → 重启 DSH
+- 给 AI 用：工具 restart_dsh（参数 dryRun / confirm / buildArtifact /
+  verifyCommand / warmupSeconds / callerSessionId）
+- 配置文件：%USERPROFILE%\.dsh\dsh-restart\config.json（改设置即时落盘）
+- 重启证据：默认 %USERPROFILE%\.dsh\dsh-restart\last-restart.txt
+
+第一次重启后先看证据文件最后几行：
+  OK: the newest process started after the build - new code is loaded
+  WARNING: the newest process started before the build - still old code
+只有这几行能证明新代码是否加载。
+
+包内文件
+--------
+package.json、cordis.patch.yml、lib/（插件源码）、scripts/（运行时 worker 脚本：
+restart-detached.ps1、supervised-restart.ps1）、README.md（完整说明书）、
+INSTALL.txt（本文件）、LICENSE（AGPL-3.0 全文）、软件升级迭代记录.md（变更历史）、
+避坑指南.md（排错手册）。
+本 zip 不含 scaffold/（回归测试，需 clone 仓库后运行 npm test）与 version/（历史归档），
+也不含运行期产物 restart-report.txt。
+
+常见问题速查
+------------
+- 重启后提示/通知没收到：确认装了 dsh-turn-notify 且开启 restartNotice 开关。
+- 点重启后毫无动静：看证据文件是否只有 Stopping；确认是从插件按钮/工具发起，
+  worker 必须经 WMI（Win32_Process.Create）脱离进程树。
+- 重启后会话没继续：确认 resume.enabled 打开；待接续标记 60 分钟内有效。
+- PowerShell 手工自检：-File 路径与数字参数都不能加单引号；用不存在的进程名
+  （如 NoSuchProcessXYZ）自检不会真重启。
+更完整的设置项说明、工作原理、排错与限制见 README.md 与 避坑指南.md。

@@ -1,0 +1,7 @@
+# 本插件的加载补丁：把它自己插进 profile。
+# 顶部这一层是 DSH 的 patch 约定（顶层 YAML 数组，每项是 loader patch entry）。
+- insert:
+    - id: restart
+      name: '@duma520/dsh-restart'
+      config:
+        enabled: true
